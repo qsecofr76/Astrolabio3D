@@ -1,0 +1,8 @@
+# Archivi locali e file di sistema
+*.zip
+.DS_Store
+Thumbs.db
+desktop.ini
+crea-zip.bat
+avvia-astrolabio.bat
+pubblica-github.bat

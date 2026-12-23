@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="it" data-theme="celeste">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Astrolabio3D — di Enio Vanzin</title>
+  <meta name="description" content="Astrolabio planisferico interattivo in 3D con componenti muovibili, proiezione stereografica reale, timpani dinamici per latitudine e vista esplosa. Progetto di Enio Vanzin." />
+  <link rel="stylesheet" href="./css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">✦</div>
+      <div>
+        <h1>Astrolabio3D</h1>
+        <p class="subtitle">Laboratorio Planisferico Interattivo · <strong>di Enio Vanzin</strong></p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <div class="theme-switcher" role="group" aria-label="Tema estetico">
+        <button class="theme-btn" data-set-theme="venezia" title="Pergamena Veneta (chiaro)">Pergamena</button>
+        <button class="theme-btn active" data-set-theme="celeste" title="Volta Celeste (blu lapislazzuli)">Celeste</button>
+        <button class="theme-btn" data-set-theme="noce" title="Studio Noce e Rame">Noce</button>
+      </div>
+      <button id="btnAlignSun" class="btn btn-gold" title="Allinea Rete, Regolo e Alidada alla posizione attuale del Sole">
+        ☀ Allinea al Sole
+      </button>
+      <button id="btnNow" class="btn btn-ghost" title="Imposta data e ora correnti">
+        ⏱ Adesso
+      </button>
+      <button id="btnPlay" class="btn btn-ghost" title="Avvia o ferma l'animazione del moto diurno (Spazio)">
+        ▶ Anima Giorno
+      </button>
+    </div>
+  </header>
+
+  <main class="workbench">
+    <!-- COLONNA SINISTRA: VIEWPORT 3D -->
+    <section class="stage-panel">
+      <div class="stage-toolbar">
+        <div class="btn-group" role="group" aria-label="Viste camera">
+          <button class="btn-chip active" data-cam="oblique">Obliqua</button>
+          <button class="btn-chip" data-cam="front">Fronte</button>
+          <button class="btn-chip" data-cam="back">Retro</button>
+          <button class="btn-chip" data-cam="detail">Dettaglio</button>
+          <button class="btn-chip" data-cam="exploded">Esploso</button>
+        </div>
+        <div class="toolbar-right">
+          <button id="btnFlip" class="btn-chip" title="Capovolgi strumento fronte/retro (tasto F)">
+            ⇄ Capovolgi (F)
+          </button>
+        </div>
+      </div>
+
+      <div id="viewport3d" class="viewport3d" aria-label="Modello 3D interattivo dell'Astrolabio"></div>
+
+      <div class="stage-hud-bottom">
+        <div id="inspectorBadge" class="inspector-badge">
+          Trascina direttamente <strong>Rete</strong>, <strong>Regolo</strong> o <strong>Alidada</strong> in 3D · Ruota lo sfondo per orbitare
+        </div>
+      </div>
+    </section>
+
+    <!-- COLONNA DESTRA: CONSOLE DI CONTROLLO -->
+    <aside class="console-panel">
+      <!-- Telemetria astronomica live -->
+      <div class="telemetry-grid">
+        <div class="metric">
+          <span class="metric-label">Altezza Sole</span>
+          <strong id="valSunAlt">--</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Azimut Sole</span>
+          <strong id="valSunAz">--</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Declinazione δ</span>
+          <strong id="valSunDec">--</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Tempo Siderale</span>
+          <strong id="valLst">--</strong>
+        </div>
+      </div>
+
+      <!-- Tabs console -->
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="parts">Componenti 3D</button>
+        <button class="tab" data-tab="sky">Cielo &amp; Timpano</button>
+        <button class="tab" data-tab="layers">Strati &amp; Guida</button>
+      </nav>
+
+      <!-- TAB 1: COMPONENTI 3D MUOVIBILI -->
+      <div class="tab-content active" id="tab-parts">
+        <div class="control-card">
+          <div class="control-head">
+            <label for="sliderExplode">Vista Esplosa Assiale</label>
+            <span id="outExplode" class="readout">0%</span>
+          </div>
+          <input id="sliderExplode" type="range" min="0" max="100" step="1" value="0" />
+          <p class="hint">Separa lungo l’asse Z: Alidada, Mater, Timpano, Rete, Regolo, Perno e Cavallino.</p>
+        </div>
+
+        <div class="control-card">
+          <div class="control-head">
+            <label for="sliderRete">Rete (Mappa Stellare / LST)</label>
+            <span id="outRete" class="readout">00:00 · 0°</span>
+          </div>
+          <input id="sliderRete" type="range" min="0" max="1440" step="1" value="0" />
+          <p class="hint">Ruota la Rete con l’anello dell’Eclittica e le 24 stelle reali (trascinabile anche in 3D).</p>
+        </div>
+
+        <div class="control-card">
+          <div class="control-head">
+            <label for="sliderRule">Regolo / Ostensore (Fronte)</label>
+            <span id="outRule" class="readout">12:00 · 0°</span>
+          </div>
+          <input id="sliderRule" type="range" min="0" max="360" step="0.5" value="90" />
+          <p class="hint">Indice frontale indipendente per leggere l’ora sul Lembo e la declinazione.</p>
+        </div>
+
+        <div class="control-card">
+          <div class="control-head">
+            <label for="sliderAlidade">Alidada con Pinnule (Retro)</label>
+            <span id="outAlidade" class="readout">37.0°</span>
+          </div>
+          <input id="sliderAlidade" type="range" min="0" max="90" step="0.2" value="37" />
+          <p class="hint">Barra di mira sul dorso: misura l’altezza di Sole o stelle sui quadranti 0°–90°.</p>
+        </div>
+
+        <div class="star-inspector" id="starInspector">
+          <div class="star-inspector-title">Ispezione Componente / Stella</div>
+          <p id="starInspectorBody">Clicca una gemma turchese sulla Rete per leggere coordinate celesti, altezza e azimut istantanei di quella stella.</p>
+        </div>
+      </div>
+
+      <!-- TAB 2: CIELO, DATA, ORA E TIMPANO -->
+      <div class="tab-content" id="tab-sky">
+        <div class="control-card">
+          <div class="control-head">
+            <label for="selectCity">Timpano (Città / Latitudine)</label>
+            <span id="outLat" class="readout">45° 26' N</span>
+          </div>
+          <select id="selectCity"></select>
+          <input id="sliderLat" type="range" min="20" max="65" step="0.1" value="45.44" />
+          <p class="hint">Ricalcola in tempo reale almucantarat, azimut, orizzonte e ore ineguali sul Timpano 3D.</p>
+        </div>
+
+        <div class="control-card">
+          <div class="control-head">
+            <label for="sliderDay">Data (Giorno dell’anno)</label>
+            <span id="outDay" class="readout">21 Giugno</span>
+          </div>
+          <input id="sliderDay" type="range" min="1" max="365" step="1" value="172" />
+          <div class="sub-readout">
+            <span>Posizione Sole: <strong id="outZodiac">--</strong></span>
+            <span>Eq. Tempo: <strong id="outEqTime">--</strong></span>
+          </div>
+        </div>
+
+        <div class="control-card">
+          <div class="control-head">
+            <label for="sliderTime">Ora Solare Locale</label>
+            <span id="outTime" class="readout">12:00</span>
+          </div>
+          <input id="sliderTime" type="range" min="0" max="1440" step="1" value="720" />
+          <label class="checkbox-row">
+            <input id="chkAutoSync" type="checkbox" checked />
+            <span>Sincronizza automaticamente Rete, Regolo e Alidada col cielo</span>
+          </label>
+        </div>
+
+        <div class="control-card">
+          <div class="control-head">
+            <span>Curva dell’Altezza Solare (00:00 – 24:00)</span>
+          </div>
+          <canvas id="solarCurveCanvas" width="380" height="130"></canvas>
+        </div>
+      </div>
+
+      <!-- TAB 3: VISIBILITÀ STRATI E GUIDA -->
+      <div class="tab-content" id="tab-layers">
+        <div class="control-card">
+          <div class="control-head">
+            <span>Visibilità Componenti 3D</span>
+            <button id="btnShowAll" class="btn-link">Mostra tutti</button>
+          </div>
+          <div class="layer-list">
+            <label class="checkbox-row"><input type="checkbox" data-layer="mater" checked /> <span><strong>Mater</strong> (Corpo, Lembo 24h, Trono e Dorso)</span></label>
+            <label class="checkbox-row"><input type="checkbox" data-layer="tympan" checked /> <span><strong>Timpano</strong> (Piastra stereografica per latitudine)</span></label>
+            <label class="checkbox-row"><input type="checkbox" data-layer="rete" checked /> <span><strong>Rete</strong> (Eclittica eccentrica + 24 stelle)</span></label>
+            <label class="checkbox-row"><input type="checkbox" data-layer="rule" checked /> <span><strong>Regolo / Ostensore</strong> (Lancetta frontale)</span></label>
+            <label class="checkbox-row"><input type="checkbox" data-layer="alidade" checked /> <span><strong>Alidada</strong> (Barra di mira con pinnule sul retro)</span></label>
+            <label class="checkbox-row"><input type="checkbox" data-layer="pinHorse" checked /> <span><strong>Perno e Cavallino</strong> (Al-Qutb &amp; Al-Faras)</span></label>
+            <label class="checkbox-row"><input type="checkbox" data-layer="constellations" checked /> <span><strong>Tratteggio Costellazioni</strong> (Orione, Orsa Magg., Cassiopea, Cigno…)</span></label>
+          </div>
+        </div>
+
+        <div class="control-card guide-card">
+          <h3>Come si usa l’astrolabio</h3>
+          <ol>
+            <li><strong>Misura l’altezza</strong>: passa al <em>Retro</em> e ruota l’<strong>Alidada</strong> fino all’altezza del Sole (o di una stella) sui quadranti 0°–90°.</li>
+            <li><strong>Imposta la Rete</strong>: torna sul <em>Fronte</em> e ruota la <strong>Rete</strong> finché il punto del Sole sull’anello dell’Eclittica (sfera dorata) interseca l’<em>almucantarat</em> di quell’altezza sul Timpano.</li>
+            <li><strong>Leggi l’ora</strong>: allinea il <strong>Regolo</strong> sul punto del Sole; l’estremità del Regolo sul Lembo esterno indica l’ora solare locale!</li>
+            <li><strong>Esplora la meccanica</strong>: usa lo slider <em>Vista Esplosa</em> per separare i 6 strati in 3D e ruotarli liberamente.</li>
+          </ol>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="footer">
+    <span><strong>Astrolabio3D</strong> · Progetto di <strong>Enio Vanzin</strong></span>
+    <span>Proiezione stereografica dal Polo Sud celeste · Three.js WebGL</span>
+  </footer>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
