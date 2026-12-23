@@ -17,8 +17,8 @@ import {
 import { Astrolabe3DScene } from './astrolabe3d.js';
 
 const appState = {
-  latDeg: 45.44,
-  cityName: 'Venezia',
+  latDeg: 45.67,
+  cityName: 'Treviso',
   dayOfYear: 172, // 21 Giugno
   solarMinutes: 630, // 10:30
   autoSync: true,

@@ -86,8 +86,8 @@ export class Astrolabe3DScene {
       alidadeAngle: 0.65, // radianti (angolo altezza 0..PI/2 sul dorso)
       explode: 0,         // 0..1
       flipTarget: 0,      // 0 = fronte, Math.PI = retro
-      latDeg: 45.44,
-      cityName: 'Venezia',
+      latDeg: 45.67,
+      cityName: 'Treviso',
       sunEclLonDeg: 0,
       targetStarAltDeg: 42,
       targetStarName: 'Stella di traguardo',

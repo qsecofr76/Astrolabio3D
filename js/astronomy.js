@@ -58,6 +58,7 @@ export const MONTHS_IT = [
 ];
 
 export const LATITUDE_PRESETS = [
+  { id: 'treviso', name: 'Treviso', lat: 45.67, lon: 12.24 },
   { id: 'venezia', name: 'Venezia', lat: 45.44, lon: 12.32 },
   { id: 'milano', name: 'Milano', lat: 45.46, lon: 9.19 },
   { id: 'firenze', name: 'Firenze', lat: 43.77, lon: 11.25 },

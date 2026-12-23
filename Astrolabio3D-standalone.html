@@ -722,10 +722,10 @@
         <div class="control-card">
           <div class="control-head">
             <label for="selectCity">Timpano (Città / Latitudine)</label>
-            <span id="outLat" class="readout">45° 26' N</span>
+            <span id="outLat" class="readout">45° 40' N</span>
           </div>
           <select id="selectCity"></select>
-          <input id="sliderLat" type="range" min="20" max="65" step="0.1" value="45.44" />
+          <input id="sliderLat" type="range" min="20" max="65" step="0.1" value="45.67" />
           <p class="hint">Ricalcola in tempo reale almucantarat, azimut, orizzonte e ore ineguali sul Timpano 3D.</p>
         </div>
 
@@ -846,6 +846,7 @@
     ];
 
     const LATITUDE_PRESETS = [
+      { id: 'treviso', name: 'Treviso', lat: 45.67, lon: 12.24 },
       { id: 'venezia', name: 'Venezia', lat: 45.44, lon: 12.32 },
       { id: 'milano', name: 'Milano', lat: 45.46, lon: 9.19 },
       { id: 'firenze', name: 'Firenze', lat: 43.77, lon: 11.25 },
@@ -1619,8 +1620,8 @@
           alidadeAngle: 0.65,
           explode: 0,
           flipTarget: 0,
-          latDeg: 45.44,
-          cityName: 'Venezia',
+          latDeg: 45.67,
+          cityName: 'Treviso',
           sunEclLonDeg: 0,
           targetStarAltDeg: 42,
           targetStarName: 'Stella di traguardo',
@@ -2514,8 +2515,8 @@
        4. CONTROLLER UI E TELEMETRIA
        ======================================================================== */
     const appState = {
-      latDeg: 45.44,
-      cityName: 'Venezia',
+      latDeg: 45.67,
+      cityName: 'Treviso',
       dayOfYear: 172,
       solarMinutes: 630,
       autoSync: true,
