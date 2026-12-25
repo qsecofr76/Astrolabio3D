@@ -29,6 +29,11 @@ const appState = {
   alidadeDeg: 45,
   explodePct: 0,
   selectedStar: null,
+  towerMode: false,
+  towerDistM: 45,
+  eyeHeightM: 1.65,
+  towerTrueHeightM: 32,
+  towerIsMystery: false,
 };
 
 // Elementi DOM
@@ -64,6 +69,19 @@ const el = {
   btnFlip: document.getElementById('btnFlip'),
   btnShowAll: document.getElementById('btnShowAll'),
   solarCurveCanvas: document.getElementById('solarCurveCanvas'),
+  btnTowerQuick: document.getElementById('btnTowerQuick'),
+  chkTowerMode: document.getElementById('chkTowerMode'),
+  selectBuilding: document.getElementById('selectBuilding'),
+  btnRandomTower: document.getElementById('btnRandomTower'),
+  sliderTowerDist: document.getElementById('sliderTowerDist'),
+  outTowerDist: document.getElementById('outTowerDist'),
+  sliderEyeHeight: document.getElementById('sliderEyeHeight'),
+  outEyeHeight: document.getElementById('outEyeHeight'),
+  sliderAlidadeShadow: document.getElementById('sliderAlidadeShadow'),
+  outAlidadeShadow: document.getElementById('outAlidadeShadow'),
+  shadowReadoutBody: document.getElementById('shadowReadoutBody'),
+  btnCheckTower: document.getElementById('btnCheckTower'),
+  outTowerVerify: document.getElementById('outTowerVerify'),
 };
 
 // Popola il selettore delle città/timpani
@@ -124,6 +142,7 @@ const scene3d = new Astrolabe3DScene(el.viewport, {
       appState.alidadeDeg = deg;
       el.sliderAlidade.value = deg.toFixed(1);
       el.outAlidade.textContent = `${deg.toFixed(1)}°`;
+      updateShadowSquareReadout();
     }
   },
 });
@@ -155,9 +174,7 @@ function updateStarInspector() {
     `RA ${formatHours(s.raH)} · Dec ${formatDegMin(s.dec)}<br>` +
     `Altezza: <strong>${altDeg.toFixed(1)}°</strong> · Azimut: <strong>${azDeg.toFixed(1)}°</strong> (${visibility})`;
 
-  if (altDeg > 1) {
-    scene3d.setSightingStar(altDeg, s.name);
-  }
+  scene3d.setSightingStar(altDeg, s.name);
 }
 
 function alignInstrumentToSun() {
@@ -184,6 +201,67 @@ function alignInstrumentToSun() {
   scene3d.setAlidadeAngle(altClamped * DEG2RAD);
   el.sliderAlidade.value = altClamped.toFixed(1);
   el.outAlidade.textContent = `${altClamped.toFixed(1)}°`;
+  updateShadowSquareReadout();
+}
+
+/**
+ * Calcola Umbra Versa / Umbra Recta (scala 12) e l'altezza dell'edificio da D e angolo Alidada.
+ */
+function updateShadowSquareReadout() {
+  const alphaDeg = Math.max(0.5, Math.min(89, appState.alidadeDeg));
+  const alphaRad = alphaDeg * DEG2RAD;
+  const D = appState.towerDistM;
+  const h0 = appState.eyeHeightM;
+
+  if (el.sliderAlidadeShadow) el.sliderAlidadeShadow.value = alphaDeg.toFixed(1);
+  if (el.outAlidadeShadow) el.outAlidadeShadow.textContent = `${alphaDeg.toFixed(1)}°`;
+  if (el.outTowerDist) el.outTowerDist.textContent = `${D} m`;
+  if (el.outEyeHeight) el.outEyeHeight.textContent = `${h0.toFixed(2)} m`;
+
+  if (!el.shadowReadoutBody) return;
+
+  let scaleName, shadowVal, formulaHtml, calcHeight;
+  if (alphaDeg <= 45) {
+    scaleName = 'Umbra Versa';
+    shadowVal = 12 * Math.tan(alphaRad);
+    calcHeight = D * (shadowVal / 12) + h0;
+    formulaHtml = `H = ${D} × (${shadowVal.toFixed(2)} / 12) + ${h0.toFixed(2)}`;
+  } else {
+    scaleName = 'Umbra Recta';
+    shadowVal = 12 / Math.tan(alphaRad);
+    calcHeight = D * (12 / shadowVal) + h0;
+    formulaHtml = `H = ${D} × (12 / ${shadowVal.toFixed(2)}) + ${h0.toFixed(2)}`;
+  }
+
+  el.shadowReadoutBody.innerHTML =
+    `Scala: <strong>${scaleName}</strong> · <strong>${shadowVal.toFixed(2)} / 12</strong> (tan α = ${Math.tan(alphaRad).toFixed(3)})<br>` +
+    `Proporzione: ${formulaHtml}<br>` +
+    `Altezza calcolata: <strong>${calcHeight.toFixed(1)} m</strong>`;
+}
+
+function setTowerMode(enabled) {
+  appState.towerMode = enabled;
+  if (el.chkTowerMode) el.chkTowerMode.checked = enabled;
+  if (el.btnTowerQuick) el.btnTowerQuick.classList.toggle('btn-gold', enabled);
+
+  scene3d.setTowerMode(enabled, appState.towerTrueHeightM, appState.towerDistM, appState.eyeHeightM);
+  if (enabled) {
+    appState.autoSync = false;
+    el.chkAutoSync.checked = false;
+    appState.isBack = true;
+    appState.explodePct = 0;
+    el.sliderExplode.value = 0;
+    el.outExplode.textContent = '0%';
+    scene3d.setExplode(0);
+    scene3d.setCameraPreset('tower');
+    // Attiva la tab Ombre
+    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === 'shadow'));
+    document.querySelectorAll('.tab-content').forEach((c) => c.classList.toggle('active', c.id === 'tab-shadow'));
+  } else {
+    scene3d.setCameraPreset('oblique');
+  }
+  if (el.outTowerVerify) el.outTowerVerify.textContent = '';
+  updateShadowSquareReadout();
 }
 
 function updateSkyAndTelemetry() {
@@ -209,11 +287,9 @@ function updateSkyAndTelemetry() {
     el.valLst.textContent = formatHours(appState.reteLstHours);
   }
 
-  // Aggiorna la stella 3D di traguardo (stella selezionata se visibile, altrimenti Sole/astro di riferimento)
+  // Aggiorna la stella 3D di traguardo con l'altezza reale del Sole (anche a 0° all'orizzonte o sotto)
   if (!appState.selectedStar) {
-    const targetAlt = sun.altDeg > 2 ? sun.altDeg : 38;
-    const targetLabel = sun.altDeg > 2 ? 'Sole (traguardo)' : 'Stella polare / riferimento';
-    scene3d.setSightingStar(targetAlt, targetLabel);
+    scene3d.setSightingStar(sun.altDeg, 'Sole');
   }
 
   updateStarInspector();
@@ -397,6 +473,74 @@ el.sliderAlidade.addEventListener('input', () => {
   appState.alidadeDeg = Number(el.sliderAlidade.value);
   scene3d.setAlidadeAngle(appState.alidadeDeg * DEG2RAD);
   el.outAlidade.textContent = `${appState.alidadeDeg.toFixed(1)}°`;
+  updateShadowSquareReadout();
+});
+
+// Controlli Quadrato delle Ombre / Misura Torre
+const BUILDING_HEIGHTS = { treviso: 48, campanile: 32, palazzo: 19 };
+
+el.btnTowerQuick.addEventListener('click', () => setTowerMode(!appState.towerMode));
+el.chkTowerMode.addEventListener('change', () => setTowerMode(el.chkTowerMode.checked));
+
+el.selectBuilding.addEventListener('change', () => {
+  const val = el.selectBuilding.value;
+  if (val === 'sfida') {
+    appState.towerIsMystery = true;
+    appState.towerTrueHeightM = Math.round(14 + Math.random() * 48);
+  } else {
+    appState.towerIsMystery = false;
+    appState.towerTrueHeightM = BUILDING_HEIGHTS[val] || 32;
+  }
+  if (appState.towerMode) {
+    scene3d.setTowerMode(true, appState.towerTrueHeightM, appState.towerDistM, appState.eyeHeightM);
+  }
+  el.outTowerVerify.textContent = '';
+  updateShadowSquareReadout();
+});
+
+el.btnRandomTower.addEventListener('click', () => {
+  el.selectBuilding.value = 'sfida';
+  appState.towerIsMystery = true;
+  appState.towerTrueHeightM = Math.round(14 + Math.random() * 48);
+  appState.towerDistM = Math.round(25 + Math.random() * 55);
+  el.sliderTowerDist.value = appState.towerDistM;
+  if (!appState.towerMode) setTowerMode(true);
+  else scene3d.setTowerMode(true, appState.towerTrueHeightM, appState.towerDistM, appState.eyeHeightM);
+  el.outTowerVerify.textContent = 'Nuova torre generata: mira la cima!';
+  updateShadowSquareReadout();
+});
+
+el.sliderTowerDist.addEventListener('input', () => {
+  appState.towerDistM = Number(el.sliderTowerDist.value);
+  if (appState.towerMode) {
+    scene3d.setTowerMode(true, appState.towerTrueHeightM, appState.towerDistM, appState.eyeHeightM);
+  }
+  updateShadowSquareReadout();
+});
+
+el.sliderEyeHeight.addEventListener('input', () => {
+  appState.eyeHeightM = Number(el.sliderEyeHeight.value);
+  if (appState.towerMode) {
+    scene3d.setTowerMode(true, appState.towerTrueHeightM, appState.towerDistM, appState.eyeHeightM);
+  }
+  updateShadowSquareReadout();
+});
+
+el.sliderAlidadeShadow.addEventListener('input', () => {
+  appState.autoSync = false;
+  el.chkAutoSync.checked = false;
+  appState.alidadeDeg = Number(el.sliderAlidadeShadow.value);
+  scene3d.setAlidadeAngle(appState.alidadeDeg * DEG2RAD);
+  el.sliderAlidade.value = appState.alidadeDeg.toFixed(1);
+  el.outAlidade.textContent = `${appState.alidadeDeg.toFixed(1)}°`;
+  updateShadowSquareReadout();
+});
+
+el.btnCheckTower.addEventListener('click', () => {
+  const calcH = appState.towerDistM * Math.tan(appState.alidadeDeg * DEG2RAD) + appState.eyeHeightM;
+  const err = Math.abs(calcH - appState.towerTrueHeightM);
+  const verdict = err <= 1.2 ? 'Centrata!' : err <= 3.0 ? 'Molto vicino!' : 'Regola meglio l’Alidada';
+  el.outTowerVerify.textContent = `${verdict} Reale: ${appState.towerTrueHeightM} m (scarto ${err.toFixed(1)} m)`;
 });
 
 // Città / Latitudine (Timpano dinamico)
@@ -436,7 +580,9 @@ el.chkAutoSync.addEventListener('change', () => {
 
 // Pulsanti Header
 el.btnAlignSun.addEventListener('click', () => {
+  appState.selectedStar = null;
   alignInstrumentToSun();
+  updateSkyAndTelemetry();
 });
 
 el.btnNow.addEventListener('click', () => {
@@ -485,3 +631,4 @@ el.btnShowAll.addEventListener('click', () => {
 
 // Avvio iniziale
 updateSkyAndTelemetry();
+updateShadowSquareReadout();

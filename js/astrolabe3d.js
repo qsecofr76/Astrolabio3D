@@ -72,6 +72,7 @@ const CAMERA_PRESETS = {
   oblique: { pos: [4.6, 2.3, 5.4], target: [0, 0.12, 0] },
   detail: { pos: [1.1, 0.65, 3.8], target: [0.1, 0.25, 0.1] },
   exploded: { pos: [5.4, 2.1, 5.8], target: [0, 0.1, 0.6] },
+  tower: { pos: [-1.1, 0.95, 10.6], target: [-0.9, 0.75, 0] },
 };
 
 export class Astrolabe3DScene {
@@ -91,6 +92,11 @@ export class Astrolabe3DScene {
       sunEclLonDeg: 0,
       targetStarAltDeg: 42,
       targetStarName: 'Stella di traguardo',
+      towerMode: false,
+      towerTargetAltDeg: 35,
+      towerHeightM: 32,
+      towerDistM: 45,
+      eyeHeightM: 1.65,
     };
 
     this.current = {
@@ -343,6 +349,8 @@ export class Astrolabe3DScene {
     this.pinGroup = pinGroup;
     this.horseGroup = horseGroup;
     this.sightingStarGroup = this._buildSightingStar();
+    this.towerGroup = this._buildTowerScenario();
+    this.towerGroup.visible = false;
 
     this.instrumentRoot.add(
       this.materGroup,
@@ -352,7 +360,8 @@ export class Astrolabe3DScene {
       this.alidadeGroup,
       this.pinGroup,
       this.horseGroup,
-      this.sightingStarGroup
+      this.sightingStarGroup,
+      this.towerGroup
     );
 
     this._applyExplodeAndAngles(true);
@@ -913,7 +922,7 @@ export class Astrolabe3DScene {
     const sightZ = -ALIDADE_THICK * 0.5 - 0.24;
     const beamGeo = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(-1.42, 0, sightZ),
-      new THREE.Vector3(3.38, 0, sightZ),
+      new THREE.Vector3(5.2, 0, sightZ),
     ]);
     this.sightingBeamMat = new THREE.LineDashedMaterial({
       color: 0xe6c16c,
@@ -1010,16 +1019,157 @@ export class Astrolabe3DScene {
    * Aggiorna altezza e nome della stella 3D di traguardo.
    */
   setSightingStar(altDeg, name = 'Stella di traguardo') {
-    const clamped = Math.max(2, Math.min(88, altDeg));
+    const clamped = Math.max(-25, Math.min(90, altDeg));
     this.state.targetStarAltDeg = clamped;
     this.state.targetStarName = name;
     if (this.sightingStarGroup) {
+      const status = clamped >= 0 ? `Altezza ${clamped.toFixed(1)}°` : `Sotto l’orizzonte (${clamped.toFixed(1)}°)`;
       this.sightingStarGroup.traverse((c) => {
         if (c.isMesh) {
-          c.userData.label = `Stella di traguardo: ${name} · Altezza ${clamped.toFixed(1)}° (mira con l’Alidada sul Retro)`;
+          c.userData.label = `Astro di traguardo: ${name} · ${status}`;
         }
       });
     }
+  }
+
+  /**
+   * 8. SCENARIO 3D TORRE / EDIFICIO (per misura topografica con Quadrato delle Ombre)
+   */
+  _buildTowerScenario() {
+    const group = new THREE.Group();
+
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: 0xb99d7a,
+      roughness: 0.82,
+      metalness: 0.08,
+    });
+    const brickMat = new THREE.MeshStandardMaterial({
+      color: 0x9c5a3c,
+      roughness: 0.78,
+      metalness: 0.06,
+    });
+    const roofMat = new THREE.MeshStandardMaterial({
+      color: 0x7c3626,
+      roughness: 0.72,
+      metalness: 0.12,
+    });
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: 0x3b4939,
+      roughness: 0.92,
+      metalness: 0.02,
+      transparent: true,
+      opacity: 0.78,
+    });
+
+    // Terreno stilizzato (piastra orizzontale)
+    this.towerGround = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.06, 1.3), groundMat);
+    group.add(this.towerGround);
+
+    // Linea orizzontale di riferimento dell'occhio (0°)
+    const horizGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(4.3, 0, 0),
+    ]);
+    this.towerEyeLine = new THREE.Line(
+      horizGeo,
+      new THREE.LineDashedMaterial({
+        color: 0x94a3b8,
+        dashSize: 0.10,
+        gapSize: 0.07,
+        transparent: true,
+        opacity: 0.65,
+      })
+    );
+    this.towerEyeLine.computeLineDistances();
+    group.add(this.towerEyeLine);
+
+    // Corpo della torre (scalato dinamicamente su Y)
+    this.towerBodyGroup = new THREE.Group();
+    this.towerShaft = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.0, 0.62), brickMat);
+    this.towerShaft.position.y = 0.5;
+    this.towerShaft.castShadow = true;
+    this.towerBodyGroup.add(this.towerShaft);
+
+    // Basamento in pietra
+    this.towerBase = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.18, 0.76), stoneMat);
+    this.towerBase.position.y = 0.09;
+    this.towerBodyGroup.add(this.towerBase);
+
+    // Cella campanaria / merlatura e cuspide superiore
+    this.towerCrownGroup = new THREE.Group();
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.09, 0.74), stoneMat);
+    this.towerCrownGroup.add(cornice);
+
+    const belfry = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.34, 0.54), stoneMat);
+    belfry.position.y = 0.21;
+    this.towerCrownGroup.add(belfry);
+
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.52, 4), roofMat);
+    spire.rotation.y = Math.PI / 4;
+    spire.position.y = 0.64;
+    this.towerCrownGroup.add(spire);
+
+    // Pinnacolo / bersaglio luminoso esattamente sulla cima da traguardare
+    this.towerTipMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.1,
+      metalness: 0.3,
+      roughness: 0.2,
+    });
+    this.towerTipBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.068, 16, 16), this.towerTipMat);
+    this.towerTipBeacon.position.y = 0.90;
+    this.towerCrownGroup.add(this.towerTipBeacon);
+
+    this.towerBodyGroup.add(this.towerCrownGroup);
+    group.add(this.towerBodyGroup);
+
+    this._tagPart(
+      group,
+      'tower',
+      'Edificio di misura — Mira la sfera sulla cima attraverso le pinnule dell’Alidada per calcolarne l’altezza con il Quadrato delle Ombre',
+      false
+    );
+    return group;
+  }
+
+  setTowerMode(enabled, towerHeightM = 32, towerDistM = 45, eyeHeightM = 1.65) {
+    this.state.towerMode = enabled;
+    this.state.towerHeightM = towerHeightM;
+    this.state.towerDistM = towerDistM;
+    this.state.eyeHeightM = eyeHeightM;
+
+    if (this.towerGroup) this.towerGroup.visible = enabled;
+    if (this.sightingStarGroup) this.sightingStarGroup.visible = !enabled;
+
+    if (enabled) {
+      this._updateTowerGeometry();
+    }
+  }
+
+  _updateTowerGeometry() {
+    const H = Math.max(4, this.state.towerHeightM);
+    const D = Math.max(8, this.state.towerDistM);
+    const h0 = Math.max(0, this.state.eyeHeightM);
+
+    const alphaRad = Math.atan2(H - h0, D);
+    this.state.towerTargetAltDeg = (alphaRad * 180) / Math.PI;
+
+    const xTower = 3.55;
+    const scalePerMeter = xTower / D;
+    const yBase = -Math.min(0.65, h0 * scalePerMeter);
+    const yTop = Math.min(4.8, Math.max(0.45, xTower * Math.tan(alphaRad)));
+    const totalSceneH = yTop - yBase;
+
+    // La corona (cornice + cella + cuspide + beacon) è alta 0.90 unità
+    const crownH = 0.90;
+    const shaftH = Math.max(0.25, totalSceneH - crownH);
+
+    this.towerGround.position.set(1.3, yBase - 0.03, 0);
+    this.towerBodyGroup.position.set(xTower, yBase, 0);
+    this.towerShaft.scale.y = shaftH;
+    this.towerShaft.position.y = shaftH * 0.5;
+    this.towerCrownGroup.position.y = shaftH;
   }
 
   /**
@@ -1161,7 +1311,7 @@ export class Astrolabe3DScene {
     const preset = CAMERA_PRESETS[name];
     if (!preset) return;
     if (name === 'front') this.setFlip(false);
-    if (name === 'back') this.setFlip(true);
+    if (name === 'back' || name === 'tower') this.setFlip(true);
 
     this.cameraLerp = {
       startPos: this.camera.position.clone(),
@@ -1361,28 +1511,47 @@ export class Astrolabe3DScene {
 
     this.explodeAxisLine.material.opacity = e > 0.03 ? Math.min(0.65, e * 0.8) : 0;
 
-    // Posiziona la stella di traguardo 3D sul piano delle pinnule dell'Alidada
-    if (this.sightingStarGroup) {
+    // Posiziona la stella di traguardo 3D o la torre sul piano delle pinnule dell'Alidada
+    const sightZ = this.alidadeGroup.position.z - ALIDADE_THICK * 0.5 - 0.24;
+    let alidadeDeg = Math.abs(((this.current.alidadeAngle * 180) / Math.PI) % 180);
+    if (alidadeDeg > 90) alidadeDeg = 180 - alidadeDeg;
+
+    if (this.towerGroup && this.state.towerMode) {
+      this.towerGroup.position.z = sightZ;
+      const alignedTower = Math.abs(alidadeDeg - this.state.towerTargetAltDeg) < 1.2;
+      if (this.sightingBeamMat) {
+        this.sightingBeamMat.color.setHex(alignedTower ? 0x22c55e : 0xe6c16c);
+        this.sightingBeamMat.opacity = alignedTower ? 0.95 : 0.62;
+      }
+      if (this.towerTipMat) {
+        this.towerTipMat.color.setHex(alignedTower ? 0x86efac : 0xfef08a);
+        this.towerTipMat.emissive.setHex(alignedTower ? 0x16a34a : 0xf59e0b);
+        this.towerTipMat.emissiveIntensity = alignedTower ? 2.0 : 1.0;
+      }
+    } else if (this.sightingStarGroup) {
       const targetRad = (this.state.targetStarAltDeg * Math.PI) / 180;
       const starDist = 3.45;
-      const sightZ = this.alidadeGroup.position.z - ALIDADE_THICK * 0.5 - 0.24;
       this.sightingStarGroup.position.set(
         Math.cos(targetRad) * starDist,
         Math.sin(targetRad) * starDist,
         sightZ
       );
 
-      // Verifica allineamento Alidada <-> Stella (entro ±1.5°)
-      let alidadeDeg = Math.abs(((this.current.alidadeAngle * 180) / Math.PI) % 180);
-      if (alidadeDeg > 90) alidadeDeg = 180 - alidadeDeg;
-      const aligned = Math.abs(alidadeDeg - this.state.targetStarAltDeg) < 1.5;
+      // Verifica allineamento Alidada <-> Astro (entro ±1.5°, solo se sopra l'orizzonte)
+      const aboveHorizon = this.state.targetStarAltDeg >= -0.5;
+      const aligned = aboveHorizon && Math.abs(alidadeDeg - Math.max(0, this.state.targetStarAltDeg)) < 1.5;
 
       if (this.sightingBeamMat) {
         this.sightingBeamMat.color.setHex(aligned ? 0x22c55e : 0xe6c16c);
         this.sightingBeamMat.opacity = aligned ? 0.92 : 0.48;
       }
       if (this.sightingStarMat) {
-        this.sightingStarMat.emissiveIntensity = aligned ? 1.7 : 1.05;
+        this.sightingStarMat.color.setHex(aboveHorizon ? 0xfff3c4 : 0x64748b);
+        this.sightingStarMat.emissive.setHex(aboveHorizon ? 0xffc83d : 0x334155);
+        this.sightingStarMat.emissiveIntensity = !aboveHorizon ? 0.25 : aligned ? 1.7 : 1.05;
+      }
+      if (this.sightingHalo) {
+        this.sightingHalo.material.opacity = aboveHorizon ? 1.0 : 0.22;
       }
     }
   }

@@ -402,7 +402,7 @@
 
     .tabs {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       gap: 5px;
       background: var(--bg-card);
       padding: 4px;
@@ -614,6 +614,9 @@
       <button id="btnAlignSun" class="btn btn-gold" title="Allinea Rete, Regolo e Alidada alla posizione attuale del Sole">
         ☀ Allinea al Sole
       </button>
+      <button id="btnTowerQuick" class="btn btn-ghost" title="Attiva scenario 3D Torre per misurare l'altezza col Quadrato delle Ombre">
+        🏰 Misura Torre
+      </button>
       <button id="btnNow" class="btn btn-ghost" title="Imposta data e ora correnti">
         ⏱ Adesso
       </button>
@@ -670,9 +673,10 @@
       </div>
 
       <nav class="tabs" role="tablist">
-        <button class="tab active" data-tab="parts">Componenti 3D</button>
-        <button class="tab" data-tab="sky">Cielo &amp; Timpano</button>
-        <button class="tab" data-tab="layers">Strati &amp; Guida</button>
+        <button class="tab active" data-tab="parts">3D</button>
+        <button class="tab" data-tab="sky">Cielo</button>
+        <button class="tab" data-tab="shadow">Ombre</button>
+        <button class="tab" data-tab="layers">Strati</button>
       </nav>
 
       <div class="tab-content active" id="tab-parts">
@@ -758,6 +762,56 @@
             <span>Curva dell’Altezza Solare (00:00 – 24:00)</span>
           </div>
           <canvas id="solarCurveCanvas" width="380" height="130"></canvas>
+        </div>
+      </div>
+
+      <div class="tab-content" id="tab-shadow">
+        <div class="control-card">
+          <label class="checkbox-row">
+            <input id="chkTowerMode" type="checkbox" />
+            <span><strong>Scenario 3D Torre / Edificio</strong> (capovolge sul Retro)</span>
+          </label>
+          <p class="hint">Traguarda la sfera dorata in cima alla torre con l’Alidada (in 3D o con lo slider qui sotto) per misurarne l’altezza tramite Umbra Recta / Umbra Versa.</p>
+        </div>
+
+        <div class="control-card">
+          <div class="control-head">
+            <label for="selectBuilding">Edificio di riferimento</label>
+            <button id="btnRandomTower" class="btn-link">🎲 Nuova Sfida</button>
+          </div>
+          <select id="selectBuilding">
+            <option value="treviso">Torre Civica di Treviso (48 m)</option>
+            <option value="campanile" selected>Campanile (32 m)</option>
+            <option value="palazzo">Palazzo Storico (19 m)</option>
+            <option value="sfida">Torre Misteriosa (Sfida)</option>
+          </select>
+
+          <div class="control-head" style="margin-top:4px;">
+            <label for="sliderTowerDist">Distanza dalla base (D)</label>
+            <span id="outTowerDist" class="readout">45 m</span>
+          </div>
+          <input id="sliderTowerDist" type="range" min="15" max="120" step="1" value="45" />
+
+          <div class="control-head">
+            <label for="sliderEyeHeight">Altezza osservatore (h₀)</label>
+            <span id="outEyeHeight" class="readout">1.65 m</span>
+          </div>
+          <input id="sliderEyeHeight" type="range" min="0" max="2.2" step="0.05" value="1.65" />
+
+          <div class="control-head">
+            <label for="sliderAlidadeShadow">Angolo Alidada (α)</label>
+            <span id="outAlidadeShadow" class="readout">37.0°</span>
+          </div>
+          <input id="sliderAlidadeShadow" type="range" min="1" max="85" step="0.2" value="37" />
+        </div>
+
+        <div class="star-inspector">
+          <div class="star-inspector-title">Lettura Quadrato delle Ombre (scala 12)</div>
+          <p id="shadowReadoutBody">Scala: <strong>Umbra Versa</strong> · 9.04 / 12<br>Altezza calcolata: <strong>35.6 m</strong></p>
+          <div style="margin-top:8px; display:flex; gap:8px; align-items:center;">
+            <button id="btnCheckTower" class="btn btn-gold" style="padding:5px 10px; font-size:0.78rem;">✓ Verifica Misura</button>
+            <span id="outTowerVerify" class="hint"></span>
+          </div>
         </div>
       </div>
 
@@ -1608,6 +1662,7 @@
       oblique: { pos: [4.6, 2.3, 5.4], target: [0, 0.12, 0] },
       detail: { pos: [1.1, 0.65, 3.8], target: [0.1, 0.25, 0.1] },
       exploded: { pos: [5.4, 2.1, 5.8], target: [0, 0.1, 0.6] },
+      tower: { pos: [-1.1, 0.95, 10.6], target: [-0.9, 0.75, 0] },
     };
 
     class Astrolabe3DScene {
@@ -1625,6 +1680,11 @@
           sunEclLonDeg: 0,
           targetStarAltDeg: 42,
           targetStarName: 'Stella di traguardo',
+          towerMode: false,
+          towerTargetAltDeg: 35,
+          towerHeightM: 32,
+          towerDistM: 45,
+          eyeHeightM: 1.65,
         };
         this.current = { reteAngle: 0, ruleAngle: 0, alidadeAngle: 0.65, explode: 0, flipY: 0 };
         this.visibility = { mater: true, tympan: true, rete: true, rule: true, alidade: true, pinHorse: true, constellations: true };
@@ -1767,11 +1827,13 @@
         this.pinGroup = pinGroup;
         this.horseGroup = horseGroup;
         this.sightingStarGroup = this._buildSightingStar();
+        this.towerGroup = this._buildTowerScenario();
+        this.towerGroup.visible = false;
 
         this.instrumentRoot.add(
           this.materGroup, this.tympanGroup, this.reteGroup,
           this.ruleGroup, this.alidadeGroup, this.pinGroup, this.horseGroup,
-          this.sightingStarGroup
+          this.sightingStarGroup, this.towerGroup
         );
         this._applyExplodeAndAngles(true);
       }
@@ -2144,7 +2206,7 @@
         const sightZ = -ALIDADE_THICK * 0.5 - 0.24;
         const beamGeo = new THREE.BufferGeometry().setFromPoints([
           new THREE.Vector3(-1.42, 0, sightZ),
-          new THREE.Vector3(3.38, 0, sightZ),
+          new THREE.Vector3(5.2, 0, sightZ),
         ]);
         this.sightingBeamMat = new THREE.LineDashedMaterial({
           color: 0xe6c16c,
@@ -2211,14 +2273,95 @@
       }
 
       setSightingStar(altDeg, name = 'Stella di traguardo') {
-        const clamped = Math.max(2, Math.min(88, altDeg));
+        const clamped = Math.max(-25, Math.min(90, altDeg));
         this.state.targetStarAltDeg = clamped;
         this.state.targetStarName = name;
         if (this.sightingStarGroup) {
+          const status = clamped >= 0 ? `Altezza ${clamped.toFixed(1)}°` : `Sotto l’orizzonte (${clamped.toFixed(1)}°)`;
           this.sightingStarGroup.traverse((c) => {
-            if (c.isMesh) c.userData.label = `Stella di traguardo: ${name} · Altezza ${clamped.toFixed(1)}° (mira con l’Alidada sul Retro)`;
+            if (c.isMesh) c.userData.label = `Astro di traguardo: ${name} · ${status}`;
           });
         }
+      }
+
+      _buildTowerScenario() {
+        const group = new THREE.Group();
+        const stoneMat = new THREE.MeshStandardMaterial({ color: 0xb99d7a, roughness: 0.82, metalness: 0.08 });
+        const brickMat = new THREE.MeshStandardMaterial({ color: 0x9c5a3c, roughness: 0.78, metalness: 0.06 });
+        const roofMat = new THREE.MeshStandardMaterial({ color: 0x7c3626, roughness: 0.72, metalness: 0.12 });
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x3b4939, roughness: 0.92, metalness: 0.02, transparent: true, opacity: 0.78 });
+
+        this.towerGround = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.06, 1.3), groundMat);
+        group.add(this.towerGround);
+
+        const horizGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(4.3, 0, 0)]);
+        this.towerEyeLine = new THREE.Line(
+          horizGeo,
+          new THREE.LineDashedMaterial({ color: 0x94a3b8, dashSize: 0.10, gapSize: 0.07, transparent: true, opacity: 0.65 })
+        );
+        this.towerEyeLine.computeLineDistances();
+        group.add(this.towerEyeLine);
+
+        this.towerBodyGroup = new THREE.Group();
+        this.towerShaft = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.0, 0.62), brickMat);
+        this.towerShaft.position.y = 0.5;
+        this.towerShaft.castShadow = true;
+        this.towerBodyGroup.add(this.towerShaft);
+
+        this.towerBase = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.18, 0.76), stoneMat);
+        this.towerBase.position.y = 0.09;
+        this.towerBodyGroup.add(this.towerBase);
+
+        this.towerCrownGroup = new THREE.Group();
+        this.towerCrownGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.09, 0.74), stoneMat));
+        const belfry = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.34, 0.54), stoneMat);
+        belfry.position.y = 0.21;
+        this.towerCrownGroup.add(belfry);
+
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.52, 4), roofMat);
+        spire.rotation.y = Math.PI / 4;
+        spire.position.y = 0.64;
+        this.towerCrownGroup.add(spire);
+
+        this.towerTipMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 1.1, metalness: 0.3, roughness: 0.2 });
+        this.towerTipBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.068, 16, 16), this.towerTipMat);
+        this.towerTipBeacon.position.y = 0.90;
+        this.towerCrownGroup.add(this.towerTipBeacon);
+
+        this.towerBodyGroup.add(this.towerCrownGroup);
+        group.add(this.towerBodyGroup);
+
+        this._tagPart(group, 'tower', 'Edificio di misura — Mira la sfera sulla cima attraverso le pinnule dell’Alidada per calcolarne l’altezza con il Quadrato delle Ombre', false);
+        return group;
+      }
+
+      setTowerMode(enabled, towerHeightM = 32, towerDistM = 45, eyeHeightM = 1.65) {
+        this.state.towerMode = enabled;
+        this.state.towerHeightM = towerHeightM;
+        this.state.towerDistM = towerDistM;
+        this.state.eyeHeightM = eyeHeightM;
+        if (this.towerGroup) this.towerGroup.visible = enabled;
+        if (this.sightingStarGroup) this.sightingStarGroup.visible = !enabled;
+        if (enabled) this._updateTowerGeometry();
+      }
+
+      _updateTowerGeometry() {
+        const H = Math.max(4, this.state.towerHeightM);
+        const D = Math.max(8, this.state.towerDistM);
+        const h0 = Math.max(0, this.state.eyeHeightM);
+        const alphaRad = Math.atan2(H - h0, D);
+        this.state.towerTargetAltDeg = (alphaRad * 180) / Math.PI;
+
+        const xTower = 3.55;
+        const yBase = -Math.min(0.65, h0 * (xTower / D));
+        const yTop = Math.min(4.8, Math.max(0.45, xTower * Math.tan(alphaRad)));
+        const shaftH = Math.max(0.25, (yTop - yBase) - 0.90);
+
+        this.towerGround.position.set(1.3, yBase - 0.03, 0);
+        this.towerBodyGroup.position.set(xTower, yBase, 0);
+        this.towerShaft.scale.y = shaftH;
+        this.towerShaft.position.y = shaftH * 0.5;
+        this.towerCrownGroup.position.y = shaftH;
       }
 
       _buildPinAndHorse() {
@@ -2308,7 +2451,7 @@
         const preset = CAMERA_PRESETS[name];
         if (!preset) return;
         if (name === 'front') this.setFlip(false);
-        if (name === 'back') this.setFlip(true);
+        if (name === 'back' || name === 'tower') this.setFlip(true);
         this.cameraLerp = {
           startPos: this.camera.position.clone(),
           endPos: new THREE.Vector3(...preset.pos),
@@ -2468,22 +2611,41 @@
         this.alidadeGroup.rotation.z = this.current.alidadeAngle;
         this.explodeAxisLine.material.opacity = e > 0.03 ? Math.min(0.65, e * 0.8) : 0;
 
-        if (this.sightingStarGroup) {
+        const sightZ = this.alidadeGroup.position.z - ALIDADE_THICK * 0.5 - 0.24;
+        let alidadeDeg = Math.abs(((this.current.alidadeAngle * 180) / Math.PI) % 180);
+        if (alidadeDeg > 90) alidadeDeg = 180 - alidadeDeg;
+
+        if (this.towerGroup && this.state.towerMode) {
+          this.towerGroup.position.z = sightZ;
+          const alignedTower = Math.abs(alidadeDeg - this.state.towerTargetAltDeg) < 1.2;
+          if (this.sightingBeamMat) {
+            this.sightingBeamMat.color.setHex(alignedTower ? 0x22c55e : 0xe6c16c);
+            this.sightingBeamMat.opacity = alignedTower ? 0.95 : 0.62;
+          }
+          if (this.towerTipMat) {
+            this.towerTipMat.color.setHex(alignedTower ? 0x86efac : 0xfef08a);
+            this.towerTipMat.emissive.setHex(alignedTower ? 0x16a34a : 0xf59e0b);
+            this.towerTipMat.emissiveIntensity = alignedTower ? 2.0 : 1.0;
+          }
+        } else if (this.sightingStarGroup) {
           const targetRad = (this.state.targetStarAltDeg * Math.PI) / 180;
           const starDist = 3.45;
-          const sightZ = this.alidadeGroup.position.z - ALIDADE_THICK * 0.5 - 0.24;
           this.sightingStarGroup.position.set(Math.cos(targetRad) * starDist, Math.sin(targetRad) * starDist, sightZ);
 
-          let alidadeDeg = Math.abs(((this.current.alidadeAngle * 180) / Math.PI) % 180);
-          if (alidadeDeg > 90) alidadeDeg = 180 - alidadeDeg;
-          const aligned = Math.abs(alidadeDeg - this.state.targetStarAltDeg) < 1.5;
+          const aboveHorizon = this.state.targetStarAltDeg >= -0.5;
+          const aligned = aboveHorizon && Math.abs(alidadeDeg - Math.max(0, this.state.targetStarAltDeg)) < 1.5;
 
           if (this.sightingBeamMat) {
             this.sightingBeamMat.color.setHex(aligned ? 0x22c55e : 0xe6c16c);
             this.sightingBeamMat.opacity = aligned ? 0.92 : 0.48;
           }
           if (this.sightingStarMat) {
-            this.sightingStarMat.emissiveIntensity = aligned ? 1.7 : 1.05;
+            this.sightingStarMat.color.setHex(aboveHorizon ? 0xfff3c4 : 0x64748b);
+            this.sightingStarMat.emissive.setHex(aboveHorizon ? 0xffc83d : 0x334155);
+            this.sightingStarMat.emissiveIntensity = !aboveHorizon ? 0.25 : aligned ? 1.7 : 1.05;
+          }
+          if (this.sightingHalo) {
+            this.sightingHalo.material.opacity = aboveHorizon ? 1.0 : 0.22;
           }
         }
       }
@@ -2527,6 +2689,11 @@
       alidadeDeg: 45,
       explodePct: 0,
       selectedStar: null,
+      towerMode: false,
+      towerDistM: 45,
+      eyeHeightM: 1.65,
+      towerTrueHeightM: 32,
+      towerIsMystery: false,
     };
 
     const el = {
@@ -2561,6 +2728,19 @@
       btnFlip: document.getElementById('btnFlip'),
       btnShowAll: document.getElementById('btnShowAll'),
       solarCurveCanvas: document.getElementById('solarCurveCanvas'),
+      btnTowerQuick: document.getElementById('btnTowerQuick'),
+      chkTowerMode: document.getElementById('chkTowerMode'),
+      selectBuilding: document.getElementById('selectBuilding'),
+      btnRandomTower: document.getElementById('btnRandomTower'),
+      sliderTowerDist: document.getElementById('sliderTowerDist'),
+      outTowerDist: document.getElementById('outTowerDist'),
+      sliderEyeHeight: document.getElementById('sliderEyeHeight'),
+      outEyeHeight: document.getElementById('outEyeHeight'),
+      sliderAlidadeShadow: document.getElementById('sliderAlidadeShadow'),
+      outAlidadeShadow: document.getElementById('outAlidadeShadow'),
+      shadowReadoutBody: document.getElementById('shadowReadoutBody'),
+      btnCheckTower: document.getElementById('btnCheckTower'),
+      outTowerVerify: document.getElementById('outTowerVerify'),
     };
 
     LATITUDE_PRESETS.forEach((p) => {
@@ -2616,6 +2796,7 @@
           appState.alidadeDeg = deg;
           el.sliderAlidade.value = deg.toFixed(1);
           el.outAlidade.textContent = `${deg.toFixed(1)}°`;
+          updateShadowSquareReadout();
         }
       },
     });
@@ -2641,7 +2822,7 @@
         `<strong>${s.name}</strong> (${s.constellation}, Mag ${s.mag.toFixed(2)})<br>` +
         `RA ${formatHours(s.raH)} · Dec ${formatDegMin(s.dec)}<br>` +
         `Altezza: <strong>${altDeg.toFixed(1)}°</strong> · Azimut: <strong>${azDeg.toFixed(1)}°</strong> (${visibility})`;
-      if (altDeg > 1) scene3d.setSightingStar(altDeg, s.name);
+      scene3d.setSightingStar(altDeg, s.name);
     }
 
     function alignInstrumentToSun() {
@@ -2664,6 +2845,55 @@
       scene3d.setAlidadeAngle(altClamped * DEG2RAD);
       el.sliderAlidade.value = altClamped.toFixed(1);
       el.outAlidade.textContent = `${altClamped.toFixed(1)}°`;
+      updateShadowSquareReadout();
+    }
+
+    function updateShadowSquareReadout() {
+      const alphaDeg = Math.max(0.5, Math.min(89, appState.alidadeDeg));
+      const alphaRad = alphaDeg * DEG2RAD;
+      const D = appState.towerDistM;
+      const h0 = appState.eyeHeightM;
+      if (el.sliderAlidadeShadow) el.sliderAlidadeShadow.value = alphaDeg.toFixed(1);
+      if (el.outAlidadeShadow) el.outAlidadeShadow.textContent = `${alphaDeg.toFixed(1)}°`;
+      if (el.outTowerDist) el.outTowerDist.textContent = `${D} m`;
+      if (el.outEyeHeight) el.outEyeHeight.textContent = `${h0.toFixed(2)} m`;
+      if (!el.shadowReadoutBody) return;
+
+      let scaleName, shadowVal, formulaHtml, calcHeight;
+      if (alphaDeg <= 45) {
+        scaleName = 'Umbra Versa';
+        shadowVal = 12 * Math.tan(alphaRad);
+        calcHeight = D * (shadowVal / 12) + h0;
+        formulaHtml = `H = ${D} × (${shadowVal.toFixed(2)} / 12) + ${h0.toFixed(2)}`;
+      } else {
+        scaleName = 'Umbra Recta';
+        shadowVal = 12 / Math.tan(alphaRad);
+        calcHeight = D * (12 / shadowVal) + h0;
+        formulaHtml = `H = ${D} × (12 / ${shadowVal.toFixed(2)}) + ${h0.toFixed(2)}`;
+      }
+      el.shadowReadoutBody.innerHTML =
+        `Scala: <strong>${scaleName}</strong> · <strong>${shadowVal.toFixed(2)} / 12</strong> (tan α = ${Math.tan(alphaRad).toFixed(3)})<br>` +
+        `Proporzione: ${formulaHtml}<br>` +
+        `Altezza calcolata: <strong>${calcHeight.toFixed(1)} m</strong>`;
+    }
+
+    function setTowerMode(enabled) {
+      appState.towerMode = enabled;
+      if (el.chkTowerMode) el.chkTowerMode.checked = enabled;
+      if (el.btnTowerQuick) el.btnTowerQuick.classList.toggle('btn-gold', enabled);
+      scene3d.setTowerMode(enabled, appState.towerTrueHeightM, appState.towerDistM, appState.eyeHeightM);
+      if (enabled) {
+        appState.autoSync = false; el.chkAutoSync.checked = false;
+        appState.isBack = true;
+        appState.explodePct = 0; el.sliderExplode.value = 0; el.outExplode.textContent = '0%'; scene3d.setExplode(0);
+        scene3d.setCameraPreset('tower');
+        document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === 'shadow'));
+        document.querySelectorAll('.tab-content').forEach((c) => c.classList.toggle('active', c.id === 'tab-shadow'));
+      } else {
+        scene3d.setCameraPreset('oblique');
+      }
+      if (el.outTowerVerify) el.outTowerVerify.textContent = '';
+      updateShadowSquareReadout();
     }
 
     function drawSolarCurve(currentHour, currentAlt) {
@@ -2735,9 +2965,7 @@
       else el.valLst.textContent = formatHours(appState.reteLstHours);
 
       if (!appState.selectedStar) {
-        const targetAlt = sun.altDeg > 2 ? sun.altDeg : 38;
-        const targetLabel = sun.altDeg > 2 ? 'Sole (traguardo)' : 'Stella polare / riferimento';
-        scene3d.setSightingStar(targetAlt, targetLabel);
+        scene3d.setSightingStar(sun.altDeg, 'Sole');
       }
 
       updateStarInspector();
@@ -2753,6 +2981,7 @@
         btn.classList.add('active');
         scene3d.setTheme(theme);
         updateSkyAndTelemetry();
+    updateShadowSquareReadout();
       });
     });
     scene3d.setTheme('celeste');
@@ -2818,6 +3047,65 @@
       appState.alidadeDeg = Number(el.sliderAlidade.value);
       scene3d.setAlidadeAngle(appState.alidadeDeg * DEG2RAD);
       el.outAlidade.textContent = `${appState.alidadeDeg.toFixed(1)}°`;
+      updateShadowSquareReadout();
+    });
+
+    const BUILDING_HEIGHTS = { treviso: 48, campanile: 32, palazzo: 19 };
+    el.btnTowerQuick.addEventListener('click', () => setTowerMode(!appState.towerMode));
+    el.chkTowerMode.addEventListener('change', () => setTowerMode(el.chkTowerMode.checked));
+
+    el.selectBuilding.addEventListener('change', () => {
+      const val = el.selectBuilding.value;
+      if (val === 'sfida') {
+        appState.towerIsMystery = true;
+        appState.towerTrueHeightM = Math.round(14 + Math.random() * 48);
+      } else {
+        appState.towerIsMystery = false;
+        appState.towerTrueHeightM = BUILDING_HEIGHTS[val] || 32;
+      }
+      if (appState.towerMode) scene3d.setTowerMode(true, appState.towerTrueHeightM, appState.towerDistM, appState.eyeHeightM);
+      el.outTowerVerify.textContent = '';
+      updateShadowSquareReadout();
+    });
+
+    el.btnRandomTower.addEventListener('click', () => {
+      el.selectBuilding.value = 'sfida';
+      appState.towerIsMystery = true;
+      appState.towerTrueHeightM = Math.round(14 + Math.random() * 48);
+      appState.towerDistM = Math.round(25 + Math.random() * 55);
+      el.sliderTowerDist.value = appState.towerDistM;
+      if (!appState.towerMode) setTowerMode(true);
+      else scene3d.setTowerMode(true, appState.towerTrueHeightM, appState.towerDistM, appState.eyeHeightM);
+      el.outTowerVerify.textContent = 'Nuova torre generata: mira la cima!';
+      updateShadowSquareReadout();
+    });
+
+    el.sliderTowerDist.addEventListener('input', () => {
+      appState.towerDistM = Number(el.sliderTowerDist.value);
+      if (appState.towerMode) scene3d.setTowerMode(true, appState.towerTrueHeightM, appState.towerDistM, appState.eyeHeightM);
+      updateShadowSquareReadout();
+    });
+
+    el.sliderEyeHeight.addEventListener('input', () => {
+      appState.eyeHeightM = Number(el.sliderEyeHeight.value);
+      if (appState.towerMode) scene3d.setTowerMode(true, appState.towerTrueHeightM, appState.towerDistM, appState.eyeHeightM);
+      updateShadowSquareReadout();
+    });
+
+    el.sliderAlidadeShadow.addEventListener('input', () => {
+      appState.autoSync = false; el.chkAutoSync.checked = false;
+      appState.alidadeDeg = Number(el.sliderAlidadeShadow.value);
+      scene3d.setAlidadeAngle(appState.alidadeDeg * DEG2RAD);
+      el.sliderAlidade.value = appState.alidadeDeg.toFixed(1);
+      el.outAlidade.textContent = `${appState.alidadeDeg.toFixed(1)}°`;
+      updateShadowSquareReadout();
+    });
+
+    el.btnCheckTower.addEventListener('click', () => {
+      const calcH = appState.towerDistM * Math.tan(appState.alidadeDeg * DEG2RAD) + appState.eyeHeightM;
+      const err = Math.abs(calcH - appState.towerTrueHeightM);
+      const verdict = err <= 1.2 ? 'Centrata!' : err <= 3.0 ? 'Molto vicino!' : 'Regola meglio l’Alidada';
+      el.outTowerVerify.textContent = `${verdict} Reale: ${appState.towerTrueHeightM} m (scarto ${err.toFixed(1)} m)`;
     });
 
     el.selectCity.addEventListener('change', () => {
@@ -2827,6 +3115,7 @@
       el.sliderLat.value = preset.lat;
       scene3d.updateTympan(appState.latDeg, appState.cityName);
       updateSkyAndTelemetry();
+    updateShadowSquareReadout();
     });
 
     el.sliderLat.addEventListener('input', () => {
@@ -2834,12 +3123,18 @@
       el.selectCity.value = 'custom';
       scene3d.updateTympan(appState.latDeg, '');
       updateSkyAndTelemetry();
+    updateShadowSquareReadout();
     });
 
     el.sliderDay.addEventListener('input', () => { appState.dayOfYear = Number(el.sliderDay.value); updateSkyAndTelemetry(); });
     el.sliderTime.addEventListener('input', () => { appState.solarMinutes = Number(el.sliderTime.value); updateSkyAndTelemetry(); });
     el.chkAutoSync.addEventListener('change', () => { appState.autoSync = el.chkAutoSync.checked; if (appState.autoSync) alignInstrumentToSun(); });
-    el.btnAlignSun.addEventListener('click', alignInstrumentToSun);
+    el.btnAlignSun.addEventListener('click', () => {
+      appState.selectedStar = null;
+      alignInstrumentToSun();
+      updateSkyAndTelemetry();
+    updateShadowSquareReadout();
+    });
 
     el.btnNow.addEventListener('click', () => {
       const now = new Date();
@@ -2849,6 +3144,7 @@
       el.sliderTime.value = appState.solarMinutes;
       appState.autoSync = true; el.chkAutoSync.checked = true;
       updateSkyAndTelemetry();
+    updateShadowSquareReadout();
     });
 
     let playTimer = null;
@@ -2861,6 +3157,7 @@
           appState.solarMinutes = (appState.solarMinutes + 3) % 1440;
           el.sliderTime.value = appState.solarMinutes;
           updateSkyAndTelemetry();
+    updateShadowSquareReadout();
         }, 40);
       } else if (playTimer) {
         clearInterval(playTimer); playTimer = null;
@@ -2876,6 +3173,7 @@
     });
 
     updateSkyAndTelemetry();
+    updateShadowSquareReadout();
   </script>
 </body>
 </html>
